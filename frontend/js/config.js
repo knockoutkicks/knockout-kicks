@@ -7,10 +7,10 @@ export const CONFIG = {
   API_URL: "https://knockoutkicks-api.onrender.com",
 
   // Supabase → Project Settings → Data API → Project URL
-  SUPABASE_URL: "",
+  SUPABASE_URL: "https://gwnroalacfllwnfmokys.supabase.co",
 
   // Supabase → Project Settings → API Keys → anon / publishable key (public)
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd3bnJvYWxhY2ZsbHduZm1va3lzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNTkwODMsImV4cCI6MjExMjgzNTA4M30.hpphT6of7cfgyX5TgRaNJiXujJ8YUXHmrRAdyCZpw9w",
 
   // Show "Continue with Google" (turn on only after enabling Google in Supabase → Authentication → Providers)
   GOOGLE_SIGN_IN: false,
