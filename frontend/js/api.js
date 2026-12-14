@@ -37,6 +37,8 @@ export async function api(path, { method = "GET", body, form, auth = false, time
     data = await r.json();
   } catch {}
   if (!r.ok) throw new ApiError(r.status, data?.error || `Request failed (${r.status})`, data?.details);
+  // an admin change means this browser's saved catalogue is out of date
+  if (method !== "GET" && path.startsWith("/api/admin")) clearCatalogCache();
   return data;
 }
 
@@ -44,6 +46,11 @@ export async function api(path, { method = "GET", body, form, auth = false, time
 // Render's free server sleeps after 15 minutes without visitors and takes ~30–50 s to wake.
 // So the last catalogue is kept in the browser and shown at once while a fresh one loads.
 const KEY = "kk-catalog-v1";
+export function clearCatalogCache() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {}
+}
 const readCache = () => {
   try {
     const c = JSON.parse(localStorage.getItem(KEY) || "null");
@@ -71,7 +78,7 @@ export async function loadCatalog({ onWaking, onFresh } = {}) {
       return d;
     });
 
-  if (cached && Date.now() - cached.at < 2 * 60 * 1000) return cached.data; // just loaded: no need to ask again
+  if (cached && Date.now() - cached.at < 15 * 1000) return cached.data; // just loaded: no need to ask again
 
   if (cached) {
     try {
