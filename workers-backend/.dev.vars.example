@@ -1,0 +1,4 @@
+# Copy to .dev.vars to run the Worker on your computer with `npm run dev`.
+# Never commit .dev.vars.
+DATABASE_URL=postgresql://postgres.xxxxxxxxxxxxxxxxxxxx:[YOUR-PASSWORD]@aws-1-ap-southeast-2.pooler.supabase.com:6543/postgres
+SUPABASE_SERVICE_ROLE_KEY=
