@@ -889,11 +889,12 @@ window.addEventListener("resize",()=>{ if(curDept==="clothing") buildRail(); });
    HOME: every department at a glance, two top deals each, and a
    button into that department's own page (same curtain transition)
    ===================================================================== */
+const HOME_DEALS = 10;
 function renderHome(){
   const root = document.getElementById("home"); if(!root) return;
   const off = p => p.mrp && p.mrp > p.price ? Math.round((p.mrp - p.price) / p.mrp * 100) : (p.offerPct || 0);
   const top = list => list.map((p,i)=>({p,i})).filter(x=>!x.p.soldOut)
-    .sort((a,b)=> (b.p.deal - a.p.deal) || (off(b.p) - off(a.p)) || (b.p.mrp ? 1 : 0) - (a.p.mrp ? 1 : 0)).slice(0,2);
+    .sort((a,b)=> (b.p.deal - a.p.deal) || (off(b.p) - off(a.p)) || (b.p.mrp ? 1 : 0) - (a.p.mrp ? 1 : 0)).slice(0,HOME_DEALS);
   const arrow = '<svg class="arr" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   const card = (d, x, k) => {
     const p = x.p, pct = off(p);
@@ -913,13 +914,24 @@ function renderHome(){
       <div class="hhead">
         <span class="hnum">0${n+1}</span>
         <button type="button" class="htitle" data-home-go="${d}"><h2 id="h-${d}">${D.n}</h2><small>${D.s?D.s+" · ":""}${list.length} ${list.length===1?noun[0]:noun[1]}</small></button>
+        <span class="hnav"><button type="button" class="round hprev" aria-label="Previous ${esc(d)} deals" disabled>←</button><button type="button" class="round hnext" aria-label="More ${esc(d)} deals">→</button></span>
         <button type="button" class="hgo" data-home-go="${d}" aria-label="Open the ${esc(d)} page"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">${D.ic}</svg>${arrow}</button>
       </div>
       ${subs.length>1?`<div class="hsubs">${subs.map(x=>`<button type="button" data-home-go="${d}" data-sub="${esc(x.s.slug)}">${esc(x.s.name)}</button>`).join("")}</div>`:""}
-      <div class="hdeals">${deals.length ? deals.map((x,k)=>card(d,x,k)).join("") : `<p class="hempty">New ${noun[1]} are on the way.</p>`}</div>
+      <div class="hdeals" tabindex="-1">${deals.length ? deals.map((x,k)=>card(d,x,k)).join("") + (list.length>deals.length?`<button type="button" class="hall" data-home-go="${d}" style="--k:${deals.length}"><span>See all ${list.length} ${noun[1]}</span>${arrow}</button>`:"") : `<p class="hempty">New ${noun[1]} are on the way.</p>`}</div>
     </section>`;
   }).join("");
   setHands(root);
+  // arrows scroll each row by one screen of cards; they fade out at the ends
+  root.querySelectorAll(".hsec").forEach(sec=>{
+    const row = sec.querySelector(".hdeals"), prev = sec.querySelector(".hprev"), next = sec.querySelector(".hnext");
+    if(!row || !prev) return;
+    const paint = () => { const max = row.scrollWidth - row.clientWidth - 2; prev.disabled = row.scrollLeft <= 2; next.disabled = row.scrollLeft >= max; sec.classList.toggle("hfits", max <= 0); };
+    prev.onclick = () => row.scrollBy({ left: -row.clientWidth * .9, behavior: reduceMotion ? "auto" : "smooth" });
+    next.onclick = () => row.scrollBy({ left: row.clientWidth * .9, behavior: reduceMotion ? "auto" : "smooth" });
+    row.addEventListener("scroll", paint, { passive: true });
+    new ResizeObserver(paint).observe(row);
+  });
   root.querySelectorAll(".hcard").forEach(b=>b.onclick=()=>{
     const e = BY_ID.get(b.dataset.id); if(!e) return;
     e.list==="s" ? openQV(e.i) : openPV(e.p,0);
