@@ -859,29 +859,85 @@ const ICONS = {
   accessories:'<path d="M5 9h14l-1 11H6L5 9Z"/><path d="M9 9a3 3 0 0 1 6 0"/>',
   watches:'<circle cx="12" cy="12" r="5"/><path d="M9 3h6l1 4M9 21h6l1-4M9 3 8 7M9 21l-1-4M12 10v2l1.5 1"/>',
 };
+const HOME_TAB = `<button class="dept" data-d="home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span><span class="num">00</span><b>Home</b><small>${esc(SET.home_tagline||"Top deals")}</small></span></button>`;
 const DEPTS = ["sneakers","clothing","accessories","watches"].map(id=>{ const d=(CAT.departments||[]).find(x=>x.id===id)||{}; return { id, n: esc(d.name||id[0].toUpperCase()+id.slice(1)), s: esc(d.tagline||""), ic: ICONS[id] }; });
 /* ---- original site code (lines 1472-1491) ---- */
 let curDept="sneakers";
-document.getElementById("depts").innerHTML=DEPTS.map((d,i)=>`<button class="dept" data-d="${d.id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">${d.ic}</svg><span><span class="num">0${i+1}</span><b>${d.n}</b><small>${d.s}</small></span></button>`).join("");
+document.getElementById("depts").innerHTML=HOME_TAB+DEPTS.map((d,i)=>`<button class="dept" data-d="${d.id}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">${d.ic}</svg><span><span class="num">0${i+1}</span><b>${d.n}</b><small>${d.s}</small></span></button>`).join("");
 document.querySelectorAll(".dept").forEach(b=>b.onclick=()=>goDept(b.dataset.d));
 function applyDept(id){
   curDept=id;
-  ["sneakers","clothing","accessories","watches"].forEach(v=>document.getElementById("v-"+v).hidden=v!==id);
+  ["home","sneakers","clothing","accessories","watches"].forEach(v=>document.getElementById("v-"+v).hidden=v!==id);
+  document.querySelectorAll(".mainnav a[data-go]").forEach(a=>a.classList.toggle("on",a.dataset.go===id));
   document.querySelectorAll(".dept").forEach(b=>{b.classList.toggle("on",b.dataset.d===id);b.setAttribute("aria-current",b.dataset.d===id?"page":"false");});
   if(id==="clothing") buildRail();
   if(id==="watches" && NW){ wShown=-1; requestAnimationFrame(()=>wLayout()); }
-  try{ history.replaceState(null,"","#"+id); }catch(e){}
+  try{ history.replaceState(null,"",id==="home"?location.pathname+location.search:"#"+id); }catch(e){}
 }
-function goDept(id){
-  if(id===curDept) return;
+function goDept(id, then){
+  if(id===curDept){ then&&then(); return; }
   const c=document.getElementById("curtain");
-  if(reduceMotion){ applyDept(id); window.scrollTo(0,0); return; }
+  if(reduceMotion){ applyDept(id); window.scrollTo(0,0); then&&then(); return; }
   c.className="curtain in";
-  setTimeout(()=>{ applyDept(id); window.scrollTo(0,0); c.className="curtain out"; setTimeout(()=>{c.className="curtain";},450); },430);
+  setTimeout(()=>{ applyDept(id); window.scrollTo(0,0); then&&then(); c.className="curtain out"; setTimeout(()=>{c.className="curtain";},450); },430);
 }
 document.querySelectorAll("[data-go]").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();goDept(a.dataset.go);}));
 window.addEventListener("resize",()=>{ if(curDept==="clothing") buildRail(); });
 ["sneakers","clothing","accessories","watches"].forEach(mountBrowse);
+
+/* =====================================================================
+   HOME: every department at a glance, two top deals each, and a
+   button into that department's own page (same curtain transition)
+   ===================================================================== */
+function renderHome(){
+  const root = document.getElementById("home"); if(!root) return;
+  const off = p => p.mrp && p.mrp > p.price ? Math.round((p.mrp - p.price) / p.mrp * 100) : (p.offerPct || 0);
+  const top = list => list.map((p,i)=>({p,i})).filter(x=>!x.p.soldOut)
+    .sort((a,b)=> (b.p.deal - a.p.deal) || (off(b.p) - off(a.p)) || (b.p.mrp ? 1 : 0) - (a.p.mrp ? 1 : 0)).slice(0,2);
+  const arrow = '<svg class="arr" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  const card = (d, x, k) => {
+    const p = x.p, pct = off(p);
+    const pic = d==="sneakers" ? shoeSVG(sm(p)) : p.draw(0,{side:"front",small:true,size:p.sizes&&p.sizes[0]});
+    const sub = d==="sneakers" ? (p.subName || p.brand) : (p.subName || p.cat || "");
+    return `<button type="button" class="hcard" data-id="${esc(p.id)}" style="--k:${k}">
+      ${pct>0?`<span class="hoff">−${pct}%</span>`:""}
+      <span class="hpic">${pic}</span>
+      <span class="hmeta"><span class="hsub">${sub}</span><b>${p.name}</b><span class="hpr">${inr(p.price)}${p.mrp&&p.mrp>p.price?`<s>${inr(p.mrp)}</s>`:""}</span></span>
+    </button>`;
+  };
+  root.innerHTML = DEPTS.map((D, n) => {
+    const d = D.id, list = DEPT_LISTS[d] || [], noun = DEPT_NOUN[d] || ["item","items"];
+    const deals = top(list);
+    const subs = (SUBS[d]||[]).map(s=>({s, c:list.filter(p=>p.sub===s.slug).length})).filter(x=>x.c).sort((a,b)=>b.c-a.c).slice(0,5);
+    return `<section class="hsec" style="--n:${n}" aria-labelledby="h-${d}">
+      <div class="hhead">
+        <span class="hnum">0${n+1}</span>
+        <button type="button" class="htitle" data-home-go="${d}"><h2 id="h-${d}">${D.n}</h2><small>${D.s?D.s+" · ":""}${list.length} ${list.length===1?noun[0]:noun[1]}</small></button>
+        <button type="button" class="hgo" data-home-go="${d}" aria-label="Open the ${esc(d)} page"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">${D.ic}</svg>${arrow}</button>
+      </div>
+      ${subs.length>1?`<div class="hsubs">${subs.map(x=>`<button type="button" data-home-go="${d}" data-sub="${esc(x.s.slug)}">${esc(x.s.name)}</button>`).join("")}</div>`:""}
+      <div class="hdeals">${deals.length ? deals.map((x,k)=>card(d,x,k)).join("") : `<p class="hempty">New ${noun[1]} are on the way.</p>`}</div>
+    </section>`;
+  }).join("");
+  setHands(root);
+  root.querySelectorAll(".hcard").forEach(b=>b.onclick=()=>{
+    const e = BY_ID.get(b.dataset.id); if(!e) return;
+    e.list==="s" ? openQV(e.i) : openPV(e.p,0);
+  });
+  root.querySelectorAll("[data-home-go]").forEach(b=>b.onclick=()=>{
+    const d = b.dataset.homeGo, sub = b.dataset.sub;
+    if(sub === undefined){ goDept(d); return; }
+    browse[d]?.set("", sub);
+    goDept(d, ()=>document.getElementById("browse-"+d)?.scrollIntoView({block:"start"}));
+  });
+}
+renderHome();
+// the header "Catalog" link points at the sneaker grid: get there from any page
+document.querySelector('.mainnav a[href="#catalog"]')?.addEventListener("click", e=>{
+  if(curDept==="sneakers") return;
+  e.preventDefault();
+  goDept("sneakers", ()=>document.getElementById("catalog")?.scrollIntoView({block:"start"}));
+});
 /* ---- original site code (lines 1493-1513) ---- */
 /* featured turntable: one hero piece per category, auto-cycling */
 const FT=[...new Set(ACCS.map(p=>p.cat))].map(c=>ACCS.findIndex(p=>p.cat===c));
@@ -902,7 +958,7 @@ document.getElementById("ftStage").onclick=()=>openPV(ACCS[FT[ftI]],0);
 document.getElementById("ftStage").onkeydown=e=>{ if(e.key==="Enter") openPV(ACCS[FT[ftI]],0); };
 if(FT.length){ showFeature(0); restartFt(); } else document.getElementById("accFeature").hidden=true;
 
-{ const h=(location.hash||"").slice(1); applyDept(["clothing","accessories","watches"].includes(h)?h:"sneakers"); }
+{ const h=(location.hash||"").slice(1); applyDept(["sneakers","clothing","accessories","watches"].includes(h)?h:"home"); }
 requestAnimationFrame(railLoop); requestAnimationFrame(wLoop);
 
 /* ---------- open a shared product link: #p/<slug> ---------- */
