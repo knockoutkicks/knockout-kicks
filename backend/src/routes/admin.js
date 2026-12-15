@@ -38,7 +38,8 @@ const photoRef = z
   .string()
   .trim()
   .max(500)
-  .regex(/^(https:\/\/[^\s<>"'`]+|[A-Za-z0-9][A-Za-z0-9._ /-]*)$/, "Use a file name from /images or a full https:// link");
+  .regex(/^(https:\/\/[^\s<>"'`]+|[A-Za-z0-9][A-Za-z0-9._ /-]*)$/, "Use a file name from /images or a full https:// link")
+  .or(config.isProd ? z.never() : z.string().regex(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/[^\s<>"'`]*$/)); // local testing only
 const optText = (max) => z.string().trim().max(max).optional().nullable().transform((v) => (v ? v : null));
 const hex = z.string().trim().regex(/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/, "Colour must be a hex code like #1C1D21");
 const ProductInput = z.object({
@@ -219,36 +220,140 @@ router.delete(
   })
 );
 
-// ---------- photo upload → Supabase Storage ----------
+// ---------- photos → Supabase Storage ----------
+// The admin panel shrinks every photo in the browser first and sends two copies:
+// "file" (up to 1200 px, for product pages) and "small" (480 px, for cards and thumbnails).
+// The small copy is stored next to it in an "sm" folder: <folder>/sm/<name>.
+const PHOTO_FOLDERS = ["catalog", "sneakers", "clothing", "accessories", "watches", "products"];
+const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif" };
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
-  fileFilter: (_req, file, cb) =>
-    /^image\/(jpeg|png|webp|avif|gif)$/.test(file.mimetype) ? cb(null, true) : cb(badRequest("Photos must be JPG, PNG, WebP, AVIF or GIF.")),
+  limits: { fileSize: 5 * 1024 * 1024, files: 2 },
+  fileFilter: (_req, file, cb) => (EXT[file.mimetype] ? cb(null, true) : cb(badRequest("Photos must be JPG, PNG, WebP, AVIF or GIF."))),
 });
+const storageUrl = (path) => `${config.supabaseUrl}/storage/v1/object/${path}`;
+const publicUrl = (path) => storageUrl(`public/${config.storageBucket}/${path}`);
+const storageHeaders = (extra = {}) => ({ Authorization: `Bearer ${config.supabaseServiceKey}`, apikey: config.supabaseServiceKey, ...extra });
+function needStorage() {
+  if (!config.supabaseServiceKey) throw badRequest("Photo storage needs SUPABASE_SERVICE_ROLE_KEY on the server.");
+}
+async function putObject(path, f, upsert) {
+  const r = await fetch(storageUrl(`${config.storageBucket}/${path}`), {
+    method: "POST",
+    headers: storageHeaders({ "Content-Type": f.mimetype, "Cache-Control": "max-age=31536000", "x-upsert": upsert ? "true" : "false" }),
+    body: f.buffer,
+  });
+  if (!r.ok) throw badRequest(`Upload failed (${r.status}): ${(await r.text()).slice(0, 200)}`);
+}
 router.post(
   "/admin/upload",
-  upload.single("file"),
+  upload.fields([{ name: "file", maxCount: 1 }, { name: "small", maxCount: 1 }]),
   wrap(async (req, res) => {
-    if (!req.file) throw badRequest("No photo received.");
-    if (!config.supabaseServiceKey) throw badRequest("Uploads need SUPABASE_SERVICE_ROLE_KEY on the server.");
-    const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif" }[req.file.mimetype];
-    const folder = /^[a-z0-9-]{1,30}$/.test(String(req.body.folder || "")) ? req.body.folder : "products";
-    const name = slugify(String(req.file.originalname || "photo").replace(/\.[^.]+$/, "")).slice(0, 50);
-    const path = `${folder}/${Date.now().toString(36)}-${name}.${ext}`;
-    const r = await fetch(`${config.supabaseUrl}/storage/v1/object/${config.storageBucket}/${path}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.supabaseServiceKey}`,
-        apikey: config.supabaseServiceKey,
-        "Content-Type": req.file.mimetype,
-        "Cache-Control": "max-age=31536000",
-        "x-upsert": "false",
-      },
-      body: req.file.buffer,
+    const file = req.files?.file?.[0], small = req.files?.small?.[0];
+    if (!file) throw badRequest("No photo received.");
+    needStorage();
+    const folder = PHOTO_FOLDERS.includes(req.body.folder) ? req.body.folder : "products";
+    const keep = String(req.body.name || "").trim();
+    let name;
+    if (keep) {
+      // keep the given file name (used when moving the shop's existing photos, so re-running is safe)
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(keep)) throw badRequest("Photo names may only use letters, numbers, dots and dashes.");
+      name = keep;
+    } else {
+      const base = slugify(String(file.originalname || "photo").replace(/\.[^.]+$/, "")).slice(0, 50) || "photo";
+      // "--" + a stamp keeps names unique; the admin panel strips it when it reads a name back
+      name = `${base}--${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}.${EXT[file.mimetype]}`;
+    }
+    const upsert = req.body.upsert === "1";
+    await putObject(`${folder}/${name}`, file, upsert);
+    if (small) await putObject(`${folder}/sm/${name}`, small, upsert);
+    res.status(201).json({ url: publicUrl(`${folder}/${name}`), small: !!small });
+  })
+);
+
+// Every photo reference in the products table, with how many products use it.
+async function photoUsage() {
+  const { rows } = await query(`select image, photos, photos_back, condition_photos from public.products`);
+  const used = new Map();
+  for (const r of rows) for (const v of [r.image, ...(r.photos || []), ...(r.photos_back || []), ...(r.condition_photos || [])]) if (v) used.set(v, (used.get(v) || 0) + 1);
+  return used;
+}
+
+// The photo library: everything in the shop's Storage folders.
+router.get(
+  "/admin/photos",
+  wrap(async (_req, res) => {
+    needStorage();
+    const used = await photoUsage();
+    const lists = await Promise.all(
+      PHOTO_FOLDERS.map(async (folder) => {
+        const r = await fetch(storageUrl(`list/${config.storageBucket}`), {
+          method: "POST",
+          headers: storageHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ prefix: folder, limit: 1000, offset: 0, sortBy: { column: "created_at", order: "desc" } }),
+        });
+        if (!r.ok) throw badRequest(`Couldn't list photos (${r.status}): ${(await r.text()).slice(0, 200)}`);
+        return (await r.json())
+          .filter((o) => o.id && o.name !== ".emptyFolderPlaceholder") // folders have no id
+          .map((o) => {
+            const url = publicUrl(`${folder}/${o.name}`);
+            return { url, folder, name: o.name, size: o.metadata?.size || 0, created_at: o.created_at, used: used.get(url) || 0 };
+          });
+      })
+    );
+    const githubRefs = [...used.keys()].filter((v) => !/^https?:\/\//i.test(v));
+    res.json({ photos: lists.flat(), githubRefs: githubRefs.length, githubProducts: githubRefs.reduce((n, v) => n + used.get(v), 0) });
+  })
+);
+
+// Point products at moved photos: { map: { "aj1-high-pollen.webp": "https://…/catalog/aj1-high-pollen.webp" } }
+const RelinkInput = z.object({
+  map: z.record(z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._ /-]{0,200}$/), z.string().trim().max(500)).refine((m) => Object.keys(m).length <= 2000),
+});
+router.post(
+  "/admin/photos/relink",
+  wrap(async (req, res) => {
+    const { map } = parse(RelinkInput, req.body || {});
+    const base = publicUrl("");
+    for (const url of Object.values(map)) if (!url.startsWith(base)) throw badRequest("Photos can only be linked to the shop's own photo storage.");
+    const key = (v) => String(v).replace(/^\/?images\//, "").replace(/^\/+/, "");
+    const swap = (v) => (v && !/^https?:/i.test(v) && map[key(v)]) || v;
+    const changed = await tx(async (c) => {
+      const { rows } = await c.query(`select id, image, photos, photos_back, condition_photos from public.products for update`);
+      let n = 0;
+      for (const r of rows) {
+        const next = { image: swap(r.image), photos: (r.photos || []).map(swap), photos_back: (r.photos_back || []).map(swap), condition_photos: (r.condition_photos || []).map(swap) };
+        if (JSON.stringify(next) === JSON.stringify({ image: r.image, photos: r.photos || [], photos_back: r.photos_back || [], condition_photos: r.condition_photos || [] })) continue;
+        await c.query(`update public.products set image=$2, photos=$3, photos_back=$4, condition_photos=$5, updated_at=now() where id=$1`, [r.id, next.image, next.photos, next.photos_back, next.condition_photos]);
+        n++;
+      }
+      return n;
     });
-    if (!r.ok) throw badRequest(`Upload failed (${r.status}): ${(await r.text()).slice(0, 200)}`);
-    res.status(201).json({ url: `${config.supabaseUrl}/storage/v1/object/public/${config.storageBucket}/${path}` });
+    clearCatalogCache();
+    res.json({ products: changed });
+  })
+);
+
+// Delete a library photo (and its small copy). Refused while a product still uses it.
+router.delete(
+  "/admin/photos",
+  wrap(async (req, res) => {
+    needStorage();
+    const url = String(req.query.url || "");
+    const base = publicUrl("");
+    if (!url.startsWith(base)) throw badRequest("That isn't one of the shop's photos.");
+    const path = url.slice(base.length);
+    const [folder, ...rest] = path.split("/");
+    if (!PHOTO_FOLDERS.includes(folder) || rest.length !== 1 || !rest[0]) throw badRequest("That isn't one of the shop's photos.");
+    const n = (await photoUsage()).get(url) || 0;
+    if (n) throw badRequest(`${n} product${n === 1 ? " uses" : "s use"} this photo. Remove it from ${n === 1 ? "that product" : "those products"} first.`);
+    const r = await fetch(storageUrl(config.storageBucket), {
+      method: "DELETE",
+      headers: storageHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ prefixes: [path, `${folder}/sm/${rest[0]}`] }),
+    });
+    if (!r.ok) throw badRequest(`Couldn't delete (${r.status}): ${(await r.text()).slice(0, 200)}`);
+    res.json({ ok: true });
   })
 );
 

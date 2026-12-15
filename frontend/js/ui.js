@@ -11,14 +11,33 @@ export const esc = (s) =>
 export const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 export const pad = (n) => String(n).padStart(2, "0");
 
-/** A photo reference from the database → URL. File names live in /images; full https links are used as they are. */
-/** size "sm" = the 480 px copy made at build time (cards, thumbnails, bag, search). */
+/** A photo reference from the database → URL.
+ *  - file names live in /images (the 1200 px copies made at build time)
+ *  - the admin panel's photos live in Supabase Storage: …/product-images/<folder>/<name>
+ *  size "sm" = the 480 px copy: images/sm/<name>, or …/<folder>/sm/<name> in Storage. */
+const STORAGE_PHOTO = /^(https:\/\/[^/]+|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)(\/storage\/v1\/object\/public\/product-images\/(?:catalog|sneakers|clothing|accessories|watches|products)\/)([^/?#]+)$/i;
 export function src(v, size) {
   v = String(v ?? "").trim();
   if (!v) return "";
+  const st = v.match(STORAGE_PHOTO);
+  if (st) return esc(size === "sm" ? st[1] + st[2] + "sm/" + st[3] : v);
   if (/^https:\/\//i.test(v)) return esc(v);
-  if (/^(javascript|data|vbscript):/i.test(v)) return "";
+  if (/^[a-z]+:/i.test(v)) return "";
   return esc((size === "sm" ? "images/sm/" : "images/") + v.replace(/^\/?images\//, "").replace(/^\/+/, ""));
+}
+
+// If a small copy is missing (e.g. a photo added before small copies existed), show the full photo instead.
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "error",
+    (e) => {
+      const img = e.target;
+      if (img?.tagName !== "IMG" || img.dataset.full) return;
+      const full = img.getAttribute("src")?.replace(/\/sm\/([^/]+)$/, "/$1").replace(/^images\/sm\//, "images/");
+      if (full && full !== img.getAttribute("src")) { img.dataset.full = "1"; img.src = full; }
+    },
+    true
+  );
 }
 export const srcs = (a) => (Array.isArray(a) ? a : []).map(src).filter(Boolean);
 

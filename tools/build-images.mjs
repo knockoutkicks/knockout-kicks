@@ -42,6 +42,8 @@ async function main() {
       return [before, after];
     })
   );
+  // the admin panel reads this list when moving the shop's photos into Supabase Storage
+  await fs.writeFile(path.join(OUT, "manifest.json"), JSON.stringify({ photos: files.sort() }, null, 1));
   const before = sizes.reduce((a, x) => a + x[0], 0), after = sizes.reduce((a, x) => a + x[1], 0);
   console.log(`Resized ${files.length} photos: ${(before / 1e6).toFixed(1)} MB → ${(after / 1e6).toFixed(1)} MB (plus small copies).`);
 }

@@ -22,7 +22,7 @@ render.yaml Render setup file
 - **Checkout** collects delivery details and saves the order with a number like `KK-1001`, then opens WhatsApp with the order filled in. Prices are always worked out on the server. If the server is down, customers can still send the order on WhatsApp.
 - **My account** (`/account.html`): order history with status tracking (Placed → Confirmed → Shipped → Delivered), cancel before confirmation, wishlist, saved address, change password.
 - **Wishlist** and **share** buttons on every product. Shared links open straight to the product (`/#p/dunk-low-unlv`).
-- **Admin panel** (`/admin.html`): add, edit and hide products, upload photos, mark sold out, set the deal of the week, manage sub-categories, update order status and notes, see customers, edit shop settings and help pages, and import your Google Sheet in one click.
+- **Admin panel** (`/admin.html`): add, edit and hide products, drop in photos (resized automatically, name and brand filled in from the file name), add many products at once from photos, a photo library, mark sold out, set the deal of the week, manage sub-categories, update order status and notes, see customers, edit shop settings and help pages, and import your Google Sheet in one click.
 - All the existing design and animations are kept: the orbit, rail, vitrine, dial and dark mode.
 
 ---
@@ -102,7 +102,17 @@ Fix both at once: create a free job on [cron-job.org](https://cron-job.org) that
 
 Admin panel → **Import Google Sheet** → **Import now**. Your existing sheet ID is already filled in. It reads the same tabs and columns as before (Sneakers, Clothing, Accessories, Watches, Settings, Help) and, by default, hides the sample products. Running it again updates products instead of making copies. After that, manage everything in the admin panel. The sheet is no longer needed.
 
-Product photos: put files in the top-level `images/` folder and type the file name, or use **Upload photo** in the editor (saved to Supabase Storage, 1 GB free).
+Product photos: see 6b. The sheet's photo file names are linked to the copies in Supabase automatically after each import.
+
+### 6b. Photos
+
+All photos live in your Supabase photo storage (bucket `product-images`) and are managed in **Admin → Photos** and in each product.
+
+- **Moving the GitHub photos (once).** Open **Admin → Photos** and press **Move photos now**. It copies the shop's photos from the website into Supabase (`catalog/` folder) and points every product at them. Nothing is deleted from GitHub, and it's safe to run again.
+- **Adding a product.** In **Products → + New product**, drop photos onto a photo box, or press it to pick them. Each photo is shrunk in your browser to 1200 px plus a 480 px copy for cards, so a 10 MB phone photo uploads as about 100 KB. For a new product, the name is filled in from the first photo's file name (`aj1-high-pollen.jpg` becomes "AJ1 High Pollen"), along with the brand for sneakers. Use ← → to change the order (the first photo is the main one) and ✕ to remove one. **From library** reuses a photo that's already uploaded.
+- **Many products at once.** Press **Products → + Add from photos**, choose a department and pick or drop photos. One product is made per photo, and `name-front.jpg` + `name-back.jpg` become one product. Check the names, set prices (or one price for all), then press **Create**. New sneaker brands are added as sub-categories automatically.
+- **Library.** **Admin → Photos** lists every photo, shows which products use it and deletes unused ones. **Upload photos** adds photos without making a product.
+- **Good to know:** on the free plan, Supabase serves photos with 5 GB of normal plus 5 GB of cached data transfer a month, and 1 GB of storage. The small copies (about 15–40 KB) keep this low, roughly tens of thousands of shop visits a month. Photos that are still file names (from the old `images/` folder) keep being served by Cloudflare, which has no limit.
 
 ### 7. Optional: Google sign-in
 

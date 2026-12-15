@@ -31,6 +31,7 @@
     <nav class="tabs" role="tablist" aria-label="Admin sections">
       <button role="tab" data-tab="dash" class="on">Dashboard</button>
       <button role="tab" data-tab="products">Products</button>
+      <button role="tab" data-tab="photos">Photos</button>
       <button role="tab" data-tab="orders">Orders</button>
       <button role="tab" data-tab="cats">Categories</button>
       <button role="tab" data-tab="customers">Customers</button>
@@ -47,10 +48,13 @@
         <select id="psub" aria-label="Sub-category"><option value="">All sub-categories</option></select>
         <select id="pvis" aria-label="Visibility"><option value="">Shown + hidden</option><option value="1">Shown only</option><option value="0">Hidden only</option></select>
         <span class="muted" id="pcount"></span>
-        <button class="btn" id="pnew" style="margin-left:auto">+ New product</button>
+        <button class="btn sec" id="pbulk" style="margin-left:auto">+ Add from photos</button>
+        <button class="btn" id="pnew">+ New product</button>
       </div>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Product</th><th>Department</th><th>Price</th><th>Shown</th><th>In stock</th><th>Deal</th><th></th></tr></thead><tbody id="ptable"></tbody></table></div>
     </section>
+
+    <section data-panel="photos" hidden><div id="photosBox"></div></section>
 
     <section data-panel="orders" hidden>
       <div class="adm-bar">

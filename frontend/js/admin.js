@@ -5,6 +5,7 @@ import { openAuth } from "./auth-ui.js";
 import { LOGO_SVG, STATUS_LABEL, debounce, esc, fmtDate, initTheme, inr, notify } from "./ui.js";
 import { productThumb } from "./thumbs.js";
 import { setHands } from "./art.js";
+import { DEFAULT_SIZES, brandFamily, loadPhotosTab, nameFromFile, openBulkAdd, photoGallery } from "./admin-photos.js";
 
 initTheme(document.getElementById("modeBtn"));
 document.getElementById("logo").innerHTML = `${LOGO_SVG("lg")}<span class="word">Knockout<br>Kicks</span>`;
@@ -52,7 +53,7 @@ function tab(name) {
   document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   document.querySelectorAll("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== name));
   try { history.replaceState(null, "", "#" + name); } catch {}
-  ({ dash: loadDash, products: loadProducts, orders: loadOrders, cats: loadCats, customers: loadCustomers, settings: loadSettings, import: loadImport }[name])();
+  ({ dash: loadDash, products: loadProducts, photos: () => loadPhotosTab($("photosBox")), orders: loadOrders, cats: loadCats, customers: loadCustomers, settings: loadSettings, import: loadImport }[name])();
 }
 document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
 
@@ -136,6 +137,14 @@ $("pdept").onchange = () => { fillSubFilter(); loadProducts(); };
 $("psub").onchange = loadProducts;
 $("pvis").onchange = loadProducts;
 $("pnew").onclick = () => openEditor(null);
+async function newSub(department_id, name) {
+  const { subcategory } = await api("/api/admin/subcategories", { method: "POST", auth: true, body: { department_id, name } });
+  const s = { ...subcategory, product_count: 0 };
+  SUBS.push(s);
+  fillSubFilter();
+  return s;
+}
+$("pbulk").onclick = () => openBulkAdd({ depts: DEPTS, subs: SUBS, dept: $("pdept").value || "sneakers", newSub, onDone: loadProducts });
 
 // ---------- product editor ----------
 const ed = $("editor"), edForm = $("edForm");
@@ -144,7 +153,9 @@ const lines = (v) => String(v || "").split(/\n|;/).map((s) => s.trim()).filter(B
 const csv = (v) => String(v || "").split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
 const f = (name, label, html, cls = "c3", hint = "") => `<label class="fld ${cls}"><span>${label}${hint ? ` <small>${hint}</small>` : ""}</span>${html.replace("<NAME>", `name="${name}"`)}</label>`;
 const input = (type = "text", extra = "") => `<input type="${type}" <NAME> ${extra}>`;
-const uploadBtn = (target) => `<label class="btn sm sec" style="cursor:pointer;align-self:flex-start">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" data-up="${target}" hidden></label>`;
+// A photo gallery field; the hidden input/textarea keeps the value the form sends.
+const gal = (name, label, multi, hint = "") =>
+  `<div class="fld c6"><span>${label}${hint ? ` <small>${hint}</small>` : ""}</span>${multi ? `<textarea name="${name}" hidden></textarea>` : `<input type="hidden" name="${name}">`}<div class="pgal" data-gal="${name}" data-multi="${multi ? 1 : ""}"></div></div>`;
 
 function editorHTML(dept) {
   const subs = SUBS.filter((s) => s.department_id === dept);
@@ -174,13 +185,13 @@ function editorHTML(dept) {
   if (styleOpts.length) h += f("style", "Drawing style", `<select <NAME>>${styleOpts.map((s) => `<option>${s}</option>`).join("")}</select>`, "c2", "used when there's no photo");
   if (dept === "clothing") h += f("print_text", "Chest print", input("text", 'maxlength="40" placeholder="KNOCKOUT"'), "c2", "drawing only");
   if (dept !== "sneakers") h += `<div class="fld c6"><span>${dept === "watches" ? "Dials" : "Colours"} <small>the name is what customers pick</small></span><div class="col-rows" id="edCols"></div><button type="button" class="btn sm sec" id="edAddCol" style="align-self:flex-start">+ Add colour</button></div>`;
-  h += `<div class="ed-sec">Photos <span class="muted" style="text-transform:none;letter-spacing:0">file names from /images, or upload (saved to Supabase Storage)</span></div>`;
+  h += `<div class="ed-sec">Photos <span class="muted" style="text-transform:none;letter-spacing:0">drop photos here or pick them; they're resized automatically. A new product's name is filled in from the first photo's file name.</span></div>`;
   if (dept === "sneakers") {
-    h += f("image", "Main photo", input("text", 'placeholder="aj1-high-pollen.webp"'), "c4") + `<div class="fld c2"><span>&nbsp;</span>${uploadBtn("image")}</div>`;
-    h += f("condition_photos", "Real photos of this exact pair", `<textarea <NAME> rows="3" placeholder="one per line"></textarea>`, "c4") + `<div class="fld c2"><span>&nbsp;</span>${uploadBtn("condition_photos")}</div>`;
+    h += gal("image", "Main photo", false, "the cut-out shown in the shop");
+    h += gal("condition_photos", "Real photos of this exact pair", true, "shown in the product view");
   } else {
-    h += f("photos", dept === "clothing" ? "Front photos" : "Photos", `<textarea <NAME> rows="3" placeholder="one per line, in the same order as the colours"></textarea>`, "c4") + `<div class="fld c2"><span>&nbsp;</span>${uploadBtn("photos")}</div>`;
-    if (dept === "clothing") h += f("photos_back", "Back photos", `<textarea <NAME> rows="2" placeholder="one per line"></textarea>`, "c4") + `<div class="fld c2"><span>&nbsp;</span>${uploadBtn("photos_back")}</div>`;
+    h += gal("photos", dept === "clothing" ? "Front photos" : "Photos", true, "one per colour, in the same order as the colours above");
+    if (dept === "clothing") h += gal("photos_back", "Back photos", true, "same order as the front photos");
   }
   h += `<div class="ed-sec">Advanced</div>`;
   h += f("slug", "Link name (slug)", input("text", 'maxlength="90" pattern="[a-z0-9-]*"'), "c6", "made from the name if empty; used in share links");
@@ -248,7 +259,7 @@ function fillEditor(p, dept) {
   set("department_id", dept);
   const keys = ["subcategory_id", "sort", "name", "colourway", "brand", "condition", "spec", "description", "price", "offer_pct", "offer_label", "size_label", "case_colour", "strap_colour", "style", "print_text", "image", "slug"];
   keys.forEach((k) => set(k, p ? p[k] : ""));
-  set("sizes", p ? (p.sizes || []).join(", ") : dept === "sneakers" ? "6, 7, 8, 9, 10, 11, 12" : dept === "watches" ? "Leather" : dept === "clothing" ? "S, M, L, XL" : "");
+  set("sizes", p ? (p.sizes || []).join(", ") : DEFAULT_SIZES[dept] ?? "");
   set("photos", p ? (p.photos || []).join("\n") : "");
   set("photos_back", p ? (p.photos_back || []).join("\n") : "");
   set("condition_photos", p ? (p.condition_photos || []).join("\n") : "");
@@ -270,33 +281,33 @@ function fillEditor(p, dept) {
       F.subcategory_id.value = subcategory.id;
     } catch (e) { notify(e.message, "err"); }
   };
-  edForm.querySelectorAll("[data-up]").forEach((inp) => (inp.onchange = () => upload(inp)));
+  edForm.querySelectorAll("[data-gal]").forEach((host) =>
+    photoGallery(host, {
+      input: F[host.dataset.gal],
+      multi: !!host.dataset.multi,
+      folder: () => F.department_id.value,
+      onChange: preview,
+      onFiles: (files) => autoFill(files[0]),
+    })
+  );
   edForm.oninput = debounce(preview, 150);
   preview();
 }
 
-async function upload(inp) {
-  const file = inp.files[0];
-  if (!file) return;
-  if (file.size > 5 * 1024 * 1024) { notify("Photo is larger than 5 MB.", "err"); return; }
-  const fd = new FormData();
-  fd.append("folder", edForm.elements.department_id.value);
-  fd.append("file", file);
-  const label = inp.parentElement;
-  const old = label.firstChild.textContent;
-  label.firstChild.textContent = "Uploading…";
-  try {
-    const { url } = await api("/api/admin/upload", { method: "POST", auth: true, form: fd, timeout: 60000 });
-    const t = edForm.elements[inp.dataset.up];
-    t.value = t.tagName === "TEXTAREA" ? [t.value.trim(), url].filter(Boolean).join("\n") : url;
-    preview();
-    notify("Photo uploaded");
-  } catch (e) {
-    notify(e.message, "err");
-  } finally {
-    label.firstChild.textContent = old;
-    inp.value = "";
+// Fill in what we can from a new product's first photo: "aj1-high-pollen.jpg" → name "AJ1 High Pollen", brand Jordan.
+function autoFill(file) {
+  if (editing || !file) return;
+  const F = edForm.elements;
+  const name = nameFromFile(file.name);
+  if (name && !F.name.value.trim()) F.name.value = name;
+  if (F.department_id.value === "sneakers") {
+    const fam = brandFamily(F.name.value || name);
+    if (fam && F.brand && !F.brand.value.trim()) F.brand.value = fam;
+    const sub = fam && SUBS.find((x) => x.department_id === "sneakers" && x.name.toLowerCase() === fam.toLowerCase());
+    if (sub && F.subcategory_id && !F.subcategory_id.value) F.subcategory_id.value = sub.id;
   }
+  $("edTitle").textContent = F.name.value.trim() || "New product";
+  preview();
 }
 
 function openEditor(p) {
@@ -470,6 +481,15 @@ $("impForm").onsubmit = async (e) => {
     const { summary } = await api("/api/admin/import-sheet", { method: "POST", auth: true, timeout: 120000, body: { sheetId: $("impId").value.trim() || undefined, hideMissing: e.currentTarget.elements.hideMissing.checked } });
     msg.className = "form-msg ok";
     msg.textContent = "Done.";
+    // the sheet names photos by file name: point those at the copies already in Supabase (Photos tab)
+    try {
+      const lib = await api("/api/admin/photos", { auth: true });
+      const map = Object.fromEntries(lib.photos.filter((p) => p.folder === "catalog").map((p) => [p.name, p.url]));
+      if (Object.keys(map).length && lib.githubRefs) {
+        const { products } = await api("/api/admin/photos/relink", { method: "POST", auth: true, body: { map } });
+        if (products) msg.textContent = `Done. ${products} product${products === 1 ? "" : "s"} linked to photos in Supabase.`;
+      }
+    } catch {}
     out.textContent = [
       ...Object.entries(summary.imported).map(([d, n]) => `${deptName(d)}: ${n} imported${summary.hidden[d] ? `, ${summary.hidden[d]} hidden (not in the sheet)` : ""}`),
       `Settings: ${summary.settings}`, `Help pages: ${summary.help}`, ...summary.notes,
