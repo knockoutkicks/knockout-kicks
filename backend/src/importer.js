@@ -60,6 +60,22 @@ function colours(v) {
     });
 }
 const WATCH_SUB = { diver: "Diver", gmt: "GMT", chrono: "Chronograph", plain: "Classic" };
+// Sneakers are grouped by brand family (Jordan, Nike, Yeezy…) even when the sheet's
+// brand column holds a model line like "AIR JORDAN 1 HIGH OG".
+export function brandFamily(v) {
+  const t = String(v || "").toLowerCase();
+  if (t.includes("yeezy")) return "Yeezy";
+  if (t.includes("jordan") || t.includes("jumpman")) return "Jordan";
+  if (t.includes("adidas")) return "Adidas";
+  if (t.includes("new balance")) return "New Balance";
+  if (t.includes("asics")) return "Asics";
+  if (t.includes("onitsuka")) return "Onitsuka Tiger";
+  if (t.includes("puma")) return "Puma";
+  if (t.includes("converse")) return "Converse";
+  if (t.includes("nike") || t.includes("dunk") || t.includes("air max") || t.includes("air force")) return "Nike";
+  const w = String(v || "").trim().split(/\s+/)[0] || "Other";
+  return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+}
 
 // Each tab → product rows
 const MAP = {
@@ -67,7 +83,7 @@ const MAP = {
     dept: "sneakers",
     keep: (r) => r.name && r.image,
     row: (r) => ({
-      sub: r.brand || "Other",
+      sub: brandFamily(r.brand || r.name),
       name: r.name,
       brand: text(r.brand),
       colourway: text(r.colourway),
@@ -238,6 +254,13 @@ export async function importFromSheet({ sheetId, hideMissing = true, fetchTab } 
         summary.hidden[m.dept] = r.rowCount;
       }
     }
+
+    // drop sub-categories that no longer have any products (e.g. old samples)
+    await c.query(
+      `delete from public.subcategories s where s.department_id = any($1)
+         and not exists (select 1 from public.products p where p.subcategory_id = s.id)`,
+      [Object.keys(summary.imported)]
+    );
 
     for (const r of texts.Settings || []) {
       const key = String(r.key || "").trim().toLowerCase();

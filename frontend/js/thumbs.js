@@ -23,7 +23,7 @@ const colours = (cs, fallback) => {
 export function productThumb(p) {
   if (!p) return "";
   const photo = p.image || (p.photos || [])[0];
-  if (photo) return `<img src="${src(photo)}" alt="" loading="lazy">`;
+  if (photo) return `<img src="${src(photo, "sm")}" alt="" loading="lazy" decoding="async">`;
   const style = String(p.style || "").toLowerCase();
   try {
     if (p.dept === "sneakers") return shoeSVG({});

@@ -1,0 +1,8 @@
+{
+  "name": "knockoutkicks-build-tools",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Pages build step: makes phone-friendly copies of the product photos.",
+  "scripts": { "images": "node build-images.mjs" },
+  "dependencies": { "sharp": "^0.34.5" }
+}

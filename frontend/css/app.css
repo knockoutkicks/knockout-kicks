@@ -251,3 +251,16 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .col-row input[type=color]{width:44px;height:40px;border:1px solid var(--line);border-radius:10px;padding:2px;background:transparent}
 .hint{font-size:12px;color:var(--muted)}
 .pill-note{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+
+/* ---------- phones: keep memory low so mobile browsers don't close the page ----------
+   A full-screen backdrop blur and blur animations on big photos are among the most
+   memory-hungry things a phone browser can draw, so phones get a plain dimmed backdrop. */
+@media (max-width:720px), (pointer:coarse){
+  .qv,.waking{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(233,234,236,.97)}
+  body.dark .qv,body.dark .waking{background:rgba(11,11,13,.97)}
+  .qv-shoe.enter svg,.qv-shoe.enter img.ph,.pv-art.enter svg,.pv-art.enter img.ph{animation:kkFade .35s ease}
+  .thumbs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .thumbs::-webkit-scrollbar{display:none}
+  .thumb{flex:none}
+}
+@keyframes kkFade{from{opacity:0;transform:translateY(8px)}}

@@ -42,7 +42,7 @@ router.get(
   "/catalog",
   wrap(async (_req, res) => {
     if (!cache.body || Date.now() - cache.at > CACHE_MS) cache = { at: Date.now(), body: await buildCatalog() };
-    res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
+    res.set("Cache-Control", "no-cache");
     res.json(cache.body);
   })
 );

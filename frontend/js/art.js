@@ -15,7 +15,7 @@ const ANKLE = {
 const EYESTAY = {low:[172,64],runner:[172,64],mid:[150,50],high:[146,30]};
 const SHOE_DEFAULT = {upper:"#E9E6DF",overlay:"#1C1D21",toe:"#E9E6DF",collar:"#1C1D21",lace:"#F5F5F6",accent:"#D3262E",mid:"#F5F5F6",out:"#3A3B40"};
 export function shoeSVG(p){
-  if(p.img) return `<img class="ph" src="${p.img}" alt="" loading="lazy" draggable="false">`;
+  if(p.img) return `<img class="ph" src="${p.img}" alt="" loading="lazy" decoding="async" draggable="false">`;
   if(!p.c) p = {...p, c:SHOE_DEFAULT, profile:p.profile||"low"};
   const id = "g"+(gid++), c = p.c, pr = p.profile;
   const runner = pr==="runner";

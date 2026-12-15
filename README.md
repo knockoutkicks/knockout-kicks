@@ -4,6 +4,8 @@ Your store, now with customer accounts, order tracking, a wishlist, a saved bag,
 
 ```
 frontend/   the website          → Cloudflare Pages (free)
+images/     original product photos (resized copies are made for the website when Cloudflare builds it)
+tools/      the photo-resizing build step
 backend/    the API (Node.js)    → Render (free)
 supabase/   database + sign-in   → Supabase (free)
 render.yaml Render setup file
@@ -73,7 +75,7 @@ You need free accounts on GitHub (you have one), [Supabase](https://supabase.com
    Commit and push.
 2. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → pick the repo.
    - Framework preset: **None**
-   - Build command: *(leave empty)*
+   - Build command: `cd tools && npm install --no-audit --no-fund && node build-images.mjs` (makes phone-friendly copies of the photos in the top-level `images/` folder: 1200 px and 480 px wide. The originals are 4,000+ px and crash phone browsers.)
    - Build output directory: `frontend`
 3. Deploy. Your shop is live at `https://<project-name>.pages.dev`. If the name isn't `knockoutkicks`, update `ALLOWED_ORIGINS` on Render and the URLs in step 1.4.
 4. Every push to GitHub redeploys the site and the backend automatically.
@@ -99,7 +101,7 @@ Fix both at once: create a free job on [cron-job.org](https://cron-job.org) that
 
 Admin panel → **Import Google Sheet** → **Import now**. Your existing sheet ID is already filled in. It reads the same tabs and columns as before (Sneakers, Clothing, Accessories, Watches, Settings, Help) and, by default, hides the sample products. Running it again updates products instead of making copies. After that, manage everything in the admin panel. The sheet is no longer needed.
 
-Product photos: put files in `frontend/images/` and type the file name, or use **Upload photo** in the editor (saved to Supabase Storage, 1 GB free).
+Product photos: put files in the top-level `images/` folder and type the file name, or use **Upload photo** in the editor (saved to Supabase Storage, 1 GB free).
 
 ### 7. Optional: Google sign-in
 
@@ -115,7 +117,7 @@ cp .env.example .env        # fill in the values from step 1
 npm install
 npm run dev                 # API on http://localhost:8080
 ```
-Serve the `frontend` folder with any static server (for example `npx serve frontend -l 5500`). Then open `http://localhost:5500/index.html?api=http://localhost:8080` once. That test address is remembered for the browser tab.
+Run `cd tools && npm install && node build-images.mjs` once, then serve the `frontend` folder with any static server (for example `npx serve frontend -l 5500`). Then open `http://localhost:5500/index.html?api=http://localhost:8080` once. That test address is remembered for the browser tab.
 
 Import from the command line: `npm run import-sheet` (or `npm run import-sheet -- <SHEET_ID>`).
 
@@ -146,4 +148,4 @@ Import from the command line: `npm run import-sheet` (or `npm run import-sheet -
 
 ## Putting it on GitHub
 
-Replace the contents of your `knockout-kicks` repo with this folder. Your photos are already inside `frontend/images/`, and the old single `index.html` is now `frontend/index.html` plus the `css/` and `js/` folders. Then commit and push. If you'd rather review first, push to a new branch and open a pull request. Render and Cloudflare redeploy on every push to the branch they watch.
+Your photos stay in the repo's top-level `images/` folder. The old single `index.html` at the top level is replaced by `frontend/index.html` plus the `css/` and `js/` folders; you can delete the old one. Then commit and push. If you'd rather review first, push to a new branch and open a pull request. Render and Cloudflare redeploy on every push to the branch they watch.

@@ -45,7 +45,9 @@ function showUpdateBar() {
 const SET = CAT.settings || {};
 const HEX = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
 function lum(hex){ let h=hex.replace("#",""); if(h.length===3) h=h.split("").map(x=>x+x).join(""); const n=parseInt(h,16); return (0.299*(n>>16)+0.587*((n>>8)&255)+0.114*(n&255))/255; }
-const pic = s => `<img class="ph" src="${s}" alt="" loading="lazy" draggable="false">`;
+const pic = s => `<img class="ph" src="${s}" alt="" loading="lazy" decoding="async" draggable="false">`;
+// the 480 px photo copy, for cards, thumbnails, the bag and search
+const sm = (p) => (p.thumb ? { ...p, img: p.thumb } : p);
 /** colours from the database → drawing colours. Text is escaped; `raw` keeps the real name for orders. */
 const colourList = (cs) => (Array.isArray(cs) ? cs : []).map((c) => {
   const o = {};
@@ -66,8 +68,9 @@ const rows = (d) => CAT.products.filter((r) => r.dept === d);
 /* ---------- sneakers ---------- */
 const P = rows("sneakers").map((r) => ({
   ...common(r),
-  brand: esc(r.brand || r.subName || ""), name: esc(r.name), cw: esc(r.colourway || ""), img: src(r.image),
+  brand: esc(r.brand || r.subName || ""), name: esc(r.name), cw: esc(r.colourway || ""), img: src(r.image), thumb: src(r.image, "sm"),
   cond: esc(r.condition || ""), desc: esc(r.description || ""), realPics: srcs(r.conditionPhotos),
+  realPicsSm: (r.conditionPhotos || []).map((u) => src(u, "sm")).filter(Boolean),
   sizes: r.sizes && r.sizes.length ? r.sizes : null,
   tagShort: r.deal ? `−${r.offerPct}% · Deal of the week` : r.tag ? esc(r.tag) : null,
 }));
@@ -86,9 +89,10 @@ const CLOTHES = rows("clothing").map((r) => {
     views: ["Front", "Back"],
     colors: cols.map((c) => ({ ...c, print: c.print || pr || undefined, ink: c.ink || (lum(c.c) > .55 ? "#1C1D21" : "#F2EEE4") })),
     front: srcs(r.photos), back: srcs(r.photosBack),
+    frontSm: (r.photos || []).map((u) => src(u, "sm")).filter(Boolean), backSm: (r.photosBack || []).map((u) => src(u, "sm")).filter(Boolean),
   };
   if (p.front.length && !p.back.length) p.views = null;
-  p.draw = (ci, o) => { const set = (o.side === "back" && p.back.length) ? p.back : p.front; return set.length ? pic(set[Math.min(ci, set.length - 1)]) : garmentSVG(p, ci, o.side); };
+  p.draw = (ci, o) => { const back = o.side === "back" && p.back.length; const set = o.small ? (back ? p.backSm : p.frontSm) : (back ? p.back : p.front); return set.length ? pic(set[Math.min(ci, set.length - 1)]) : garmentSVG(p, ci, o.side); };
   return p;
 });
 
@@ -99,8 +103,9 @@ const ACCS = rows("accessories").map((r) => {
     ...common(r), dept: "accessories", cat: esc(r.subName || "Accessories"), kind: (r.style || "tophandle").toLowerCase(),
     name: esc(r.name), desc: esc(r.description || ""), sizes: r.sizes.length ? r.sizes : undefined, sizeLabel: esc(r.sizeLabel || "Size"),
     colors: cols.length ? cols : [{ n: "Black", raw: "Black", c: "#1C1C1E" }], photos: srcs(r.photos),
+    photosSm: (r.photos || []).map((u) => src(u, "sm")).filter(Boolean),
   };
-  p.draw = (ci) => p.photos.length ? pic(p.photos[Math.min(ci, p.photos.length - 1)]) : accSVG(p, ci);
+  p.draw = (ci, o = {}) => { const set = o.small ? p.photosSm : p.photos; return set.length ? pic(set[Math.min(ci, set.length - 1)]) : accSVG(p, ci); };
   return p;
 });
 
@@ -115,10 +120,10 @@ const WATCHES = rows("watches").map((r) => {
     bezel: st === "diver" ? "#16171A" : st === "gmt" ? "#B3202A" : undefined, bezel2: st === "gmt" ? "#1F3B78" : undefined,
     chrono: st === "chrono", date: st === "diver" || st === "gmt",
     colors: (dials.length ? dials : [{ n: "Black dial", raw: "Black dial", c: "#141518" }]).map((d) => (lum(d.c) > .55 && !d.ix ? { ...d, ix: "#2A2A2A", sub: d.sub || "#1A1A1A" } : d)),
-    photos: srcs(r.photos),
+    photos: srcs(r.photos), photosSm: (r.photos || []).map((u) => src(u, "sm")).filter(Boolean),
   };
   if (p.colors.every((d) => d.ix && lum(d.c) > .55)) p.acc = "#1A1A1A";
-  p.draw = (ci, o) => p.photos.length ? pic(p.photos[Math.min(ci, p.photos.length - 1)]) : watchSVG(p, ci, o.size);
+  p.draw = (ci, o) => { const set = o.small ? p.photosSm : p.photos; return set.length ? pic(set[Math.min(ci, set.length - 1)]) : watchSVG(p, ci, o.size); };
   return p;
 });
 
@@ -131,7 +136,7 @@ WATCHES.forEach((p, i) => BY_ID.set(p.id, { list: "w", i, p }));
 const BY_SLUG = new Map([...BY_ID.values()].map((e) => [e.p.slug, e]));
 const DEPT_LISTS = { sneakers: P, clothing: CLOTHES, accessories: ACCS, watches: WATCHES };
 const SUBS = Object.fromEntries((CAT.departments || []).map((d) => [d.id, d.subcategories || []]));
-const thumbOf = (e, ci = 0, size) => (e.list === "s" ? shoeSVG(e.p) : e.p.draw(ci, { side: "front", size: size || (e.p.sizes && e.p.sizes[0]) }));
+const thumbOf = (e, ci = 0, size) => (e.list === "s" ? shoeSVG(sm(e.p)) : e.p.draw(ci, { side: "front", small: true, size: size || (e.p.sizes && e.p.sizes[0]) }));
 const DELIVERY = esc(SET.delivery_time || "7 to 12 days, anywhere in India");
 const PAYMENT = esc(SET.payment_methods || "UPI, card or bank transfer");
 const metaDL = () => `<dl class="qv-meta"><dt>Delivery</dt><dd>${DELIVERY}</dd><dt>Payment</dt><dd>${PAYMENT}</dd></dl>`;
@@ -206,10 +211,13 @@ function measure(){
   ring.setAttribute("cx",C.x); ring.setAttribute("cy",C.y); ring.setAttribute("r",R);
   document.getElementById("track").setAttribute("viewBox",`0 0 ${W} ${H}`);
   document.getElementById("track").setAttribute("width",W); document.getElementById("track").setAttribute("height",H);
+  needsRender = true;
 }
 function render(){
   nodes.forEach((n,i)=>{
     const d = i-pos, ad = Math.abs(d);
+    if(ad>3.2){ if(n.style.display!=="none") n.style.display="none"; return; }
+    if(n.style.display==="none") n.style.display="";
     const th = G.th0 + d*G.step;
     const x = G.C.x + G.R*Math.cos(th), y = G.C.y + G.R*Math.sin(th);
     const s = Math.max(0.35, 1 - 0.3*ad);
@@ -247,12 +255,14 @@ function renderSizes(){
     addToBag(shown, selSize);
   });
 }
+let lastPos = -1, needsRender = true;
 function loop(){
   if(!dragging){
     const dlt = target-pos;
     pos += Math.abs(dlt)<0.001 ? dlt : dlt*0.12;
   }
-  render(); updateInfo();
+  const busy = document.querySelector(".qv.open, .drawer.open") || document.hidden;
+  if(!busy && (dragging || Math.abs(pos-lastPos)>1e-4 || needsRender)){ render(); updateInfo(); lastPos=pos; needsRender=false; }
   requestAnimationFrame(loop);
 }
 function goTo(i){ target = Math.max(0,Math.min(P.length-1,i)); }
@@ -493,12 +503,12 @@ function drawQV(){
   const showMain=()=>{ s.classList.remove("enter","real"); s.innerHTML = shoeSVG(p)+'<div class="shoe"><div class="shadow" style="position:static"></div></div>'; void s.offsetWidth; s.classList.add("enter"); };
   showMain();
   const rp=document.getElementById("qvReal"), pics=p.realPics||[];
-  rp.innerHTML = pics.length ? `<span class="label">Real photos of this pair · ${pics.length}</span><div class="rp-row"><button class="rp on" data-r="-1" aria-label="Product photo">${shoeSVG(p)}</button>${pics.map((u,k)=>`<button class="rp" data-r="${k}" aria-label="Condition photo ${k+1}"><img src="${u}" alt="" loading="lazy"></button>`).join("")}</div>` : "";
+  rp.innerHTML = pics.length ? `<span class="label">Real photos of this pair · ${pics.length}</span><div class="rp-row"><button class="rp on" data-r="-1" aria-label="Product photo">${shoeSVG(sm(p))}</button>${pics.map((u,k)=>`<button class="rp" data-r="${k}" aria-label="Condition photo ${k+1}"><img src="${(p.realPicsSm||[])[k]||u}" alt="" loading="lazy" decoding="async"></button>`).join("")}</div>` : "";
   rp.querySelectorAll(".rp").forEach(b=>b.onclick=()=>{ const r=+b.dataset.r; rp.querySelectorAll(".rp").forEach(x=>x.classList.toggle("on",x===b));
     if(r<0) return showMain();
     s.classList.remove("enter"); s.classList.add("real"); s.innerHTML=`<a href="${pics[r]}" target="_blank" rel="noopener" title="Open full size"><img class="realimg" src="${pics[r]}" alt="Actual condition photo ${r+1} of ${p.name}"></a>`; });
   document.getElementById("qvCount").textContent = `${pad(qi+1)} / ${pad(P.length)}`;
-  document.getElementById("thumbs").innerHTML = P.map((x,k)=>`<button class="thumb${k===qi?" on":""}" data-k="${k}" aria-label="${x.name}">${shoeSVG(x)}</button>`).join("");
+  document.getElementById("thumbs").innerHTML = P.map((x,k)=>`<button class="thumb${k===qi?" on":""}" data-k="${k}" aria-label="${x.name}">${shoeSVG(sm(x))}</button>`).join("");
   document.querySelectorAll(".thumb").forEach(t=>t.onclick=()=>{qi=+t.dataset.k;qSize=null;drawQV();});
   const sizes = p.sizes||SIZES;
   document.getElementById("qvInfo").innerHTML = `
@@ -506,7 +516,7 @@ function drawQV(){
     <h2>${p.name}</h2>
     ${p.soldOut?`<span class="dealchip sold">Sold out</span>`:p.tag?`<span class="dealchip ${p.tagKind||""}">${p.tag}</span>`:""}<div class="price">${inr(p.price)}${p.mrp?` <s style="color:var(--muted);font-weight:500;font-size:14px">${inr(p.mrp)}</s>`:""}</div>
     ${p.cond?`<span class="cond ${/^(brand\s*)?new/i.test(p.cond.replace(/&amp;/g,"&"))?"new":"used"}">${p.cond}</span>`:""}
-    <p>${p.cw}${p.desc?`. ${p.desc}`:"."}</p>
+    ${p.cw||p.desc?`<p>${[p.cw,p.desc].filter(Boolean).join(". ")}</p>`:""}
     <div class="sz-head"><span class="label">Shoe size (UK)</span><span class="label" id="qvSel">${qSize?("UK "+esc(qSize)):"Select a size"}</span></div>
     <div class="grid-sizes" id="qvSizes">${sizes.map(z=>`<button class="sz${qSize===z?" on":""}" data-s="${esc(z)}"${p.soldOut?" disabled":""}>${esc(z)}</button>`).join("")}</div>
     <button class="addbtn" id="qvAdd" ${qSize&&!p.soldOut?"":"disabled"}>${p.soldOut?"Sold out":"Add to bag"}</button>
@@ -570,7 +580,7 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape") closePV(); });
 
 const tagHTML = p => p.soldOut ? `<span class="dtag sold">Sold out</span>` : p.tag ? `<span class="dtag ${p.tagKind||""}">${p.tagShort||p.tag}</span>` : "";
 const priceHTML = p => `${inr(p.price)}${p.mrp?`<s>${inr(p.mrp)}</s>`:""}`;
-function cardHTML(p,ci,i,list){ return `<button class="card" data-list="${list}" data-i="${i}" data-ci="${ci}">${tagHTML(p)}<div class="pic">${p.draw(ci,{side:"front",size:p.sizes&&p.sizes[0]})}</div><span class="brand">${p.cat}</span><b>${p.name}</b><small style="color:var(--muted)">${p.colors.length} colour${p.colors.length>1?"s":""}</small><div class="row"><span class="p">${priceHTML(p)}</span><span class="qvl">Quick view</span></div></button>`; }
+function cardHTML(p,ci,i,list){ return `<button class="card" data-list="${list}" data-i="${i}" data-ci="${ci}">${tagHTML(p)}<div class="pic">${p.draw(ci,{side:"front",small:true,size:p.sizes&&p.sizes[0]})}</div><span class="brand">${p.cat}</span><b>${p.name}</b><small style="color:var(--muted)">${p.colors.length} colour${p.colors.length>1?"s":""}</small><div class="row"><span class="p">${priceHTML(p)}</span><span class="qvl">Quick view</span></div></button>`; }
 const LISTS={c:CLOTHES,a:ACCS,w:WATCHES};
 function bindCards(root){ root.querySelectorAll(".card[data-list]").forEach(c=>c.onclick=()=>openPV(LISTS[c.dataset.list][+c.dataset.i],+c.dataset.ci)); }
 
@@ -634,7 +644,7 @@ document.getElementById("toClothGrid").onclick=()=>document.getElementById("clot
 /* ---------- ACCESSORIES: the vitrine ---------- */
 function renderVitrine(idx){
   const v=document.getElementById("vitrine");
-  v.innerHTML=idx.map((i,n)=>{ const p=ACCS[i]; return `<button class="case" data-kind="${esc(p.kind)}" data-i="${i}" style="animation-delay:${n*45}ms">${p.soldOut?'<span class="dtag sold">Sold out</span>':p.tag?`<span class="dtag ${p.tagKind||""}">${p.tag}</span>`:""}<span class="spot"></span><div class="item" style="animation-delay:${(n%5)*-0.9}s">${p.draw(0,{})}${p.cat==="Sunglasses"?'<span class="glint"></span>':""}${p.cat==="Perfumes"?'<span class="mist"><i></i><i></i><i></i><i></i></span>':""}</div><div class="plinth"><div class="ptop"></div><div class="pbody"></div></div><div class="nm">${p.name}</div><div class="pr">${priceHTML(p)} · ${p.colors.length} finish${p.colors.length>1?"es":""}</div></button>`; }).join("");
+  v.innerHTML=idx.map((i,n)=>{ const p=ACCS[i]; return `<button class="case" data-kind="${esc(p.kind)}" data-i="${i}" style="animation-delay:${n*45}ms">${p.soldOut?'<span class="dtag sold">Sold out</span>':p.tag?`<span class="dtag ${p.tagKind||""}">${p.tag}</span>`:""}<span class="spot"></span><div class="item" style="animation-delay:${(n%5)*-0.9}s">${p.draw(0,{small:true})}${p.cat==="Sunglasses"?'<span class="glint"></span>':""}${p.cat==="Perfumes"?'<span class="mist"><i></i><i></i><i></i><i></i></span>':""}</div><div class="plinth"><div class="ptop"></div><div class="pbody"></div></div><div class="nm">${p.name}</div><div class="pr">${priceHTML(p)} · ${p.colors.length} finish${p.colors.length>1?"es":""}</div></button>`; }).join("");
   v.querySelectorAll(".case").forEach(c=>c.onclick=()=>openPV(ACCS[+c.dataset.i],0));
 }
 
@@ -721,7 +731,7 @@ const browse = {};
 const GRID = {
   sneakers: (idx) => {
     const el=document.getElementById("cat");
-    el.innerHTML = idx.map(i=>{ const p=P[i]; return `<button class="card" data-i="${i}">${tagHTML(p)}<div class="pic">${shoeSVG(p)}</div><span class="brand">${p.brand}</span><b>${p.name}</b><small style="color:var(--muted)">${p.cw}</small><div class="row"><span class="p">${priceHTML(p)}</span><span class="qvl">Quick view</span></div></button>`; }).join("");
+    el.innerHTML = idx.map(i=>{ const p=P[i]; return `<button class="card" data-i="${i}">${tagHTML(p)}<div class="pic">${shoeSVG(sm(p))}</div><span class="brand">${p.brand}</span><b>${p.name}</b><small style="color:var(--muted)">${p.cw}</small><div class="row"><span class="p">${priceHTML(p)}</span><span class="qvl">Quick view</span></div></button>`; }).join("");
     el.querySelectorAll(".card").forEach(c=>c.onclick=()=>openQV(+c.dataset.i));
     return el;
   },

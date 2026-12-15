@@ -12,12 +12,13 @@ export const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 export const pad = (n) => String(n).padStart(2, "0");
 
 /** A photo reference from the database → URL. File names live in /images; full https links are used as they are. */
-export function src(v) {
+/** size "sm" = the 480 px copy made at build time (cards, thumbnails, bag, search). */
+export function src(v, size) {
   v = String(v ?? "").trim();
   if (!v) return "";
   if (/^https:\/\//i.test(v)) return esc(v);
   if (/^(javascript|data|vbscript):/i.test(v)) return "";
-  return esc("images/" + v.replace(/^\/?images\//, "").replace(/^\/+/, ""));
+  return esc((size === "sm" ? "images/sm/" : "images/") + v.replace(/^\/?images\//, "").replace(/^\/+/, ""));
 }
 export const srcs = (a) => (Array.isArray(a) ? a : []).map(src).filter(Boolean);
 
