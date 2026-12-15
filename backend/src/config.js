@@ -23,11 +23,14 @@ export const config = {
     .filter(Boolean),
   storageBucket: env.STORAGE_BUCKET || "product-images",
   isProd: env.NODE_ENV === "production",
+  // "workers" when running on Cloudflare Workers (set in workers-backend/wrangler.toml)
+  isWorkers: env.RUNTIME === "workers",
 };
 
 export function assertConfig() {
   const missing = [];
-  if (!config.databaseUrl) missing.push("DATABASE_URL");
+  // On Workers the database can come from a Hyperdrive binding instead (see workers-backend/).
+  if (!config.databaseUrl && !config.isWorkers) missing.push("DATABASE_URL");
   if (!config.supabaseUrl) missing.push("SUPABASE_URL");
   if (missing.length) {
     console.error(`Missing environment variables: ${missing.join(", ")}. See backend/.env.example.`);

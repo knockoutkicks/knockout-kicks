@@ -3,8 +3,20 @@
 // Everything here is safe to be public. Never put the service_role / secret key here.
 // =====================================================================
 export const CONFIG = {
-  // Your Render backend address, e.g. "https://knockoutkicks-api.onrender.com"
-  API_URL: "https://knockoutkicks-api.onrender.com",
+  // ---- Which backend the site talks to ----
+  // "render"  = the backend on Render (what the site uses now)
+  // "workers" = the backend on Cloudflare Workers (README → "Move the backend to Cloudflare Workers")
+  BACKEND: "render",
+
+  // Your Render backend address
+  RENDER_API_URL: "https://knockoutkicks-api.onrender.com",
+
+  // Your Workers backend address, e.g. "https://knockoutkicks-api.your-name.workers.dev"
+  // (leave empty until you've deployed it; the site keeps using Render while this is empty)
+  WORKERS_API_URL: "",
+
+  // Worked out below from BACKEND. Don't edit.
+  API_URL: "",
 
   // Supabase → Project Settings → Data API → Project URL
   SUPABASE_URL: "https://gwnroalacfllwnfmokys.supabase.co",
@@ -15,6 +27,9 @@ export const CONFIG = {
   // Show "Continue with Google" (turn on only after enabling Google in Supabase → Authentication → Providers)
   GOOGLE_SIGN_IN: false,
 };
+
+CONFIG.API_URL = CONFIG.BACKEND === "workers" && CONFIG.WORKERS_API_URL ? CONFIG.WORKERS_API_URL : CONFIG.RENDER_API_URL;
+if (CONFIG.BACKEND === "workers" && !CONFIG.WORKERS_API_URL) console.warn("BACKEND is \"workers\" but WORKERS_API_URL is empty, so the site is still using Render.");
 
 // Lets a local test point the site at another backend: open index.html?api=http://localhost:8080 once.
 try {

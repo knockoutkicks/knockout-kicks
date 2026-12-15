@@ -4,8 +4,9 @@ import cors from "cors";
 import compression from "compression";
 import rateLimit from "express-rate-limit";
 import { assertConfig, config } from "./config.js";
-import { pool } from "./db.js";
+import { pool, query } from "./db.js";
 import { HttpError } from "./errors.js";
+import { workersLimiterOptions } from "./limits.js";
 import catalogRoutes from "./routes/catalog.js";
 import orderRoutes from "./routes/orders.js";
 import accountRoutes from "./routes/account.js";
@@ -14,10 +15,11 @@ import adminRoutes from "./routes/admin.js";
 assertConfig();
 
 const app = express();
-app.set("trust proxy", 1); // Render sits in front of the app
+app.set("trust proxy", 1); // Render / Cloudflare sit in front of the app
 app.disable("x-powered-by");
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
-app.use(compression());
+// Cloudflare compresses Worker responses itself; doing it here too would only cost CPU time.
+if (!config.isWorkers) app.use(compression());
 
 // Only the shop's own sites may call the API from a browser.
 const patterns = config.allowedOrigins.map((o) =>
@@ -39,14 +41,22 @@ app.use(
 app.use(express.json({ limit: "200kb" }));
 app.use(
   "/api",
-  rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Too many requests. Please slow down." } })
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 600,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many requests. Please slow down." },
+    // On Workers the visitor's address comes from Cloudflare's own header.
+    ...workersLimiterOptions(),
+  })
 );
 
-// Health check for Render and for uptime pingers (keeps the free server awake).
+// Health check for Render / Workers and for uptime pingers (keeps the free server awake).
 app.get(["/", "/health"], async (_req, res) => {
   let db = false;
   try {
-    await pool.query("select 1");
+    await query("select 1");
     db = true;
   } catch {}
   res.status(db ? 200 : 503).json({ ok: db, service: "knockoutkicks-api", db });

@@ -4,6 +4,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { query, tx } from "../db.js";
 import { badRequest, notFound, parse, wrap } from "../errors.js";
+import { workersLimiterOptions } from "../limits.js";
 import { optionalAuth, requireAuth } from "../auth.js";
 import { currentDealId, isUuid, productsById, toPublic } from "../products.js";
 
@@ -15,6 +16,7 @@ const orderLimiter = rateLimit({
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: "Too many orders from this connection. Please try again in a while or message us on WhatsApp." },
+  ...workersLimiterOptions(),
 });
 
 const Customer = z.object({

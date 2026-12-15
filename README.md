@@ -7,6 +7,7 @@ frontend/   the website          → Cloudflare Pages (free)
 images/     original product photos (resized copies are made for the website when Cloudflare builds it)
 tools/      the photo-resizing build step
 backend/    the API (Node.js)    → Render (free)
+workers-backend/  OPTIONAL: the same API on Cloudflare Workers, switched off (see step 8)
 supabase/   database + sign-in   → Supabase (free)
 render.yaml Render setup file
 ```
@@ -106,6 +107,70 @@ Product photos: put files in the top-level `images/` folder and type the file na
 ### 7. Optional: Google sign-in
 
 Supabase → **Authentication → Sign In / Providers → Google**. Follow their steps to create a Google OAuth client. Then set `GOOGLE_SIGN_IN: true` in `frontend/js/config.js`.
+
+### 8. Optional, for later: move the backend to Cloudflare Workers
+
+**Off right now.** The site uses Render. Use this if Render's free plan stops working for you. Nothing in `workers-backend/` runs until you do the steps below. Going back to Render is one line (step W5).
+
+**How it works.** `workers-backend/` doesn't contain a second copy of the backend. It runs the very same code from `backend/src` on Cloudflare Workers, so any fix you make to the backend applies to both. Your database, sign-ins, photos and orders stay in Supabase, exactly as they are.
+
+**Good to know before switching (Workers free plan):**
+- No sleeping. Unlike Render, the first visit is instant, so the "Opening the shop…" wait goes away.
+- Up to 100,000 requests a day on the free plan, which is far more than a small shop needs.
+- Each request may use at most 10 ms of computer time on the free plan. Browsing, search, sign-in, the bag, orders and admin edits use about 2 ms, so they're fine. Two admin jobs are heavier and **may fail on the free plan**: the **Google Sheet import** (about 25 ms) and **photo uploads**. If they fail, either:
+  - run the import from your computer: `cd backend && npm run import-sheet` (see "Running it on your computer"), and upload photos in Supabase → **Storage → product-images**, then paste the photo's address into the product; or
+  - switch to the Workers Paid plan (USD 5 a month), which allows 30 seconds per request.
+- After an admin change, other visitors may see the old catalogue for up to 30 seconds.
+
+#### W1. Create the Worker from your GitHub repo
+1. Cloudflare dashboard → **Workers & Pages → Create → Workers → Import a repository**. Pick `knockout-kicks`.
+2. Project name: `knockoutkicks-api`.
+3. Open **Advanced settings**:
+   - **Root directory:** `workers-backend`
+   - **Production branch:** `fullstack-supabase` (the branch your site is built from)
+   - **Build command:** leave empty
+   - **Deploy command:** `npx wrangler deploy`
+4. Select **Deploy**. When it finishes, copy the Worker's address. It looks like `https://knockoutkicks-api.<your-name>.workers.dev`.
+
+Opening `<that address>/health` now says "Database not configured". That's expected until step W2.
+
+#### W2. Add the two secrets
+Worker → **Settings → Variables and Secrets → Add**. Choose type **Secret** for both:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | the same value as on Render (Supabase "Transaction pooler" string, with `@` in the password written as `%40`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | the same value as on Render (needed for photo uploads) |
+
+Save. Then open `<worker address>/health`. It should show `{"ok":true,…,"db":true}`.
+
+The other settings (Supabase URL, allowed sites, anon key) are already in `workers-backend/wrangler.toml`.
+
+#### W3. Optional but recommended: Hyperdrive (faster database)
+Without Hyperdrive, every request opens a new connection to Supabase in Sydney, which adds a little delay. Hyperdrive keeps connections open for you. It's free, with up to 100,000 database queries a day.
+1. Supabase → **Connect** → copy the **Direct connection** string and put your password in it. If Hyperdrive later says it can't reach the database, use the **Session pooler** string (port 5432) instead.
+2. Cloudflare dashboard → **Storage & Databases → Hyperdrive → Create configuration**. Name it `knockoutkicks-db`, paste the string and select **Create**. Copy its **ID**.
+3. On GitHub, edit `workers-backend/wrangler.toml`. Remove the `#` from the three `[[hyperdrive]]` lines and paste the ID. Commit.
+
+The Worker redeploys by itself and uses Hyperdrive from then on. Keep `DATABASE_URL` set as a backup.
+
+#### W4. Switch the website to Workers
+On GitHub, edit `frontend/js/config.js`:
+```js
+BACKEND: "workers",
+WORKERS_API_URL: "https://knockoutkicks-api.<your-name>.workers.dev",
+```
+Commit. Cloudflare Pages republishes the site in about a minute. The site's security rules already allow `*.workers.dev` addresses. Close and reopen the site to check that the products load, then place a test order.
+
+You can then stop paying attention to Render. Optionally suspend the service there (Render → service → **Settings → Suspend**) once you're happy.
+
+#### W5. Switch back to Render
+In `frontend/js/config.js`, set `BACKEND: "render"` and commit. Both backends use the same database, so nothing is lost either way.
+
+#### Notes
+- After W1, the Worker redeploys by itself on every commit to the `fullstack-supabase` branch. To limit that to backend changes, set Worker → **Settings → Build → Build watch paths** to `backend/*` and `workers-backend/*`. Render still needs **Manual Deploy**, as before.
+- To try the Worker on your computer: `cd workers-backend && npm install`, copy `.dev.vars.example` to `.dev.vars` and fill it in, then run `npm run dev`. That starts the API at `http://localhost:8787`, so open `index.html?api=http://localhost:8787` once.
+- See live errors: Worker → **Observability / Logs** in the dashboard, or `npm run logs`.
 
 ---
 

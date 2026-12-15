@@ -1,4 +1,4 @@
-// Talks to the backend on Render.
+// Talks to the backend (Render or Cloudflare Workers, chosen in js/config.js → BACKEND).
 import { CONFIG } from "./config.js";
 import { getToken } from "./auth.js";
 
@@ -15,7 +15,7 @@ export class ApiError extends Error {
  * @param {{method?:string, body?:any, form?:FormData, auth?:boolean, timeout?:number}} o
  */
 export async function api(path, { method = "GET", body, form, auth = false, timeout = 25000 } = {}) {
-  if (!CONFIG.API_URL) throw new ApiError(0, "The shop's server address isn't set (js/config.js → API_URL).");
+  if (!CONFIG.API_URL) throw new ApiError(0, "The shop's server address isn't set (js/config.js → RENDER_API_URL / WORKERS_API_URL).");
   const headers = {};
   if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   const token = await getToken().catch(() => null);

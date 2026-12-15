@@ -1,0 +1,41 @@
+# =====================================================================
+# OPTIONAL Cloudflare Workers backend. Nothing here is live until you
+# deploy it and switch the site over (README → "Move the backend to
+# Cloudflare Workers"). Render stays the backend until then.
+# =====================================================================
+name = "knockoutkicks-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# Installs the backend's packages (express, pg, …) before Wrangler bundles ../backend/src.
+[build]
+command = "npm --prefix ../backend ci --omit=dev --no-audit --no-fund"
+watch_dir = "../backend/src"
+
+# Express 4 ships an old iconv-lite that can't be bundled for Workers; use the newer, compatible one.
+[alias]
+"iconv-lite" = "./node_modules/iconv-lite"
+
+[vars]
+RUNTIME = "workers"
+NODE_ENV = "production"
+SUPABASE_URL = "https://gwnroalacfllwnfmokys.supabase.co"
+ALLOWED_ORIGINS = "https://knockoutkicks.pages.dev,https://*.knockoutkicks.pages.dev"
+# Public anon key, used only as a fallback to check sign-ins.
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd3bnJvYWxhY2ZsbHduZm1va3lzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNTkwODMsImV4cCI6MjExMjgzNTA4M30.hpphT6of7cfgyX5TgRaNJiXujJ8YUXHmrRAdyCZpw9w"
+
+# Secrets are NOT written here. Add them in the Cloudflare dashboard
+# (Worker → Settings → Variables and Secrets → type "Secret"):
+#   DATABASE_URL               same Supabase "Transaction pooler" string as on Render
+#   SUPABASE_SERVICE_ROLE_KEY  same as on Render (photo uploads)
+
+# OPTIONAL, faster: Hyperdrive keeps database connections warm near the Worker.
+# Create one (README step W3), then remove the # from the 3 lines below and paste its ID.
+# [[hyperdrive]]
+# binding = "HYPERDRIVE"
+# id = "PASTE-YOUR-HYPERDRIVE-ID-HERE"
+
+[observability]
+enabled = true
